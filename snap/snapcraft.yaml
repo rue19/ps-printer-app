@@ -38,13 +38,45 @@ apps:
     plugs: [avahi-control, home, network, network-bind, raw-usb]
 
 parts:
-  pappl:
-    source: https://github.com/michaelrsweet/pappl
+  libcups3:
+    source: https://github.com/OpenPrinting/libcups
     source-type: git
-    source-tag: 'v1.4.9'
+    source-tag: 'v3.0.5'
     source-depth: 1
 # ext:updatesnap
 #   version-format:
+#     lower-than: '4'
+#     no-9x-revisions: true
+    plugin: autotools
+    # libcups3 for PAPPL, pappl-retrofit, libcupsfilters, libppd and the
+    # Printer Application itself. The CUPS backends, Ghostscript and hpps
+    # run as separate processes and keep using libcups2 from the "cups"
+    # part. libcups3 installs as libcups3/cups3.pc, so they do not clash.
+    autotools-configure-parameters:
+      - --prefix=/usr
+      - --with-tls=gnutls
+      - --with-dnssd=avahi
+      - --with-pdfrip=none
+      - --disable-static
+    build-packages:
+      - libavahi-client-dev
+      - libgnutls28-dev
+      - zlib1g-dev
+      - pkg-config
+    prime:
+      - usr/lib/libcups3.so*
+      - usr/lib/*/libcups3.so*
+    after: [cups]
+
+  pappl:
+    source: https://github.com/michaelrsweet/pappl
+    source-type: git
+    # PAPPL 2.x with libcups3 support is only on master for now
+    # source-tag: 'v1.4.9'
+    source-depth: 1
+# ext:updatesnap
+#   version-format:
+#     ignore: true
 #     lower-than: '2'
 #     no-9x-revisions: true
     plugin: autotools
@@ -56,7 +88,8 @@ parts:
       perl -p -i -e 's/(define\s+PAPPL_MAX_VENDOR\s+)32/\1 256/' pappl/printer.h
       # De-activate log-rotating. It does not work with the forked processes
       # of the filters
-      perl -p -i -e 's/(system->logmaxsize\s+=).*/\1 0;/' pappl/system.c
+      perl -p -i -e 's/(system->(logmaxsize|log_max_size)\s+=).*/\1 0;/' pappl/system.c
+      grep -Eq 'system->(logmaxsize|log_max_size)\s+= 0;' pappl/system.c
       # As we do not use PAPPL's own backends but the CUPS backends using the
       # "cups" device scheme of pappl-retrofit, we let the manual "Network
       # Printer" device on the "Add Printer" page of the web interface use a
@@ -73,7 +106,6 @@ parts:
       - --enable-libjpeg
       - --enable-libpng
       - --enable-libusb
-      - --with-dnssd=avahi
     build-packages:
       - libavahi-client-dev
       - libgnutls28-dev
@@ -103,7 +135,7 @@ parts:
       - -usr/share/doc-base
       - -usr/share/lintian
       - -snap
-    after: [cups]
+    after: [cups, libcups3]
 
   pappl-retrofit:
     source: https://github.com/openprinting/pappl-retrofit
@@ -148,7 +180,7 @@ parts:
       - -usr/share/doc-base
       - -usr/share/lintian
       - -snap
-    after: [cups, pappl, libcupsfilters, libppd]
+    after: [cups, libcups3, pappl, libcupsfilters, libppd]
 
 
   ghostscript:
@@ -384,7 +416,7 @@ parts:
       - usr/lib/*/nss
       # Reported unused by snapcraft linter
       - -usr/lib/*/libssl3.*
-    after: [cups, ghostscript, pdfio]
+    after: [cups, libcups3, ghostscript, pdfio]
 
   libppd:
     source: https://github.com/OpenPrinting/libppd
@@ -434,7 +466,7 @@ parts:
       - usr/lib/lib*.so*
       - usr/lib/*/lib*.so*
       - usr/lib/*/nss
-    after: [cups, ghostscript, libcupsfilters]
+    after: [cups, libcups3, ghostscript, libcupsfilters]
 
   cups-filters:
     source: https://github.com/OpenPrinting/cups-filters
@@ -505,7 +537,7 @@ parts:
       - -usr/lib/*/libxcb.*
       - -usr/lib/*/libxcb-render.*
       - -usr/lib/*/libxcb-shm.*
-    after: [cups, ghostscript, libcupsfilters, libppd]
+    after: [cups, libcups3, ghostscript, libcupsfilters, libppd]
 
   pyppd:
     source: https://github.com/OpenPrinting/pyppd
@@ -699,7 +731,7 @@ parts:
       - usr/share/ppd
       - -var
       - -usr/share/man
-    after: [pappl-retrofit, pappl, libcupsfilters, libppd, cups-filters, foomatic-db, hplip]
+    after: [libcups3, pappl-retrofit, pappl, libcupsfilters, libppd, cups-filters, foomatic-db, hplip]
 
   scripts:
     plugin: dump
